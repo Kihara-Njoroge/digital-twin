@@ -1,0 +1,76 @@
+# Deploy the Next.js static export to S3 and invalidate a CloudFront distribution.
+#
+# Required GitHub secrets:
+#   AWS_ROLE_ARN         — IAM role ARN (OIDC trust to GitHub)
+#   AWS_REGION           — e.g. us-east-1
+#   S3_BUCKET            — target bucket name (no s3:// prefix)
+#   CLOUDFRONT_DISTRIBUTION_ID — distribution to invalidate
+#
+# Required GitHub variable:
+#   NEXT_PUBLIC_API_URL  — public API base URL baked into the client at build time
+#                          (typically your App Runner service URL, https://…awsapprunner.com)
+#
+# IAM: the role needs s3:PutObject, s3:DeleteObject, s3:ListBucket on the bucket
+#      and cloudfront:CreateInvalidation on the distribution (resource scoped).
+
+name: Deploy frontend to CloudFront
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy-frontend-cloudfront.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: cloudfront-frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install and build static export
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      # Single sync avoids subtle --delete + include/exclude edge cases. CloudFront
+      # invalidation below refreshes the CDN; hashed _next assets still bust on deploy.
+      - name: Sync to S3
+        run: |
+          aws s3 sync frontend/out "s3://${{ secrets.S3_BUCKET }}/" \
+            --delete \
+            --cache-control "public,max-age=120,must-revalidate"
+
+      - name: Invalidate CloudFront
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/*"

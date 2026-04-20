@@ -1,0 +1,78 @@
+# Build a container image, push to Amazon ECR, and trigger an App Runner deployment.
+#
+# App Runner service should use the same ECR image (e.g. .../repo:latest). After each
+# push, StartDeployment pulls the updated manifest for that tag.
+#
+# Configure runtime secrets in the App Runner service (console or IaC), not in the image:
+#   OPENAI_API_KEY, OPENAI_CHAT_MODEL, APP_TITLE, CORS_ORIGINS, etc.
+#
+# Set the service health check path to /api/health (port 8000).
+#
+# Required GitHub secrets:
+#   AWS_ROLE_ARN              — IAM role ARN (OIDC trust to GitHub)
+#   AWS_REGION                — e.g. us-east-1
+#   ECR_REPOSITORY            — ECR repository name only (e.g. career-conversation-api)
+#   APP_RUNNER_SERVICE_ARN    — Full service ARN from App Runner
+#
+# IAM for the role: ecr:GetAuthorizationToken; ecr:BatchCheckLayerAvailability,
+# ecr:GetDownloadUrlForLayer, ecr:BatchGetImage, ecr:PutImage, ecr:InitiateLayerUpload,
+# ecr:UploadLayerPart, ecr:CompleteLayerUpload; apprunner:StartDeployment,
+# apprunner:DescribeService (and DescribeOperations if you add waits later).
+
+name: Deploy API to App Runner
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "backend/**"
+      - "assets/**"
+      - "requirements.txt"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/deploy-backend-apprunner.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: apprunner-api-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, tag, and push image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
+        run: |
+          test -n "$REGISTRY" && test -n "$REPOSITORY"
+          IMAGE_SHA="${REGISTRY}/${REPOSITORY}:${GITHUB_SHA}"
+          IMAGE_LATEST="${REGISTRY}/${REPOSITORY}:latest"
+          docker build -t "$IMAGE_SHA" -t "$IMAGE_LATEST" .
+          docker push "$IMAGE_SHA"
+          docker push "$IMAGE_LATEST"
+
+      - name: Start App Runner deployment
+        run: |
+          aws apprunner start-deployment \
+            --service-arn "${{ secrets.APP_RUNNER_SERVICE_ARN }}"
