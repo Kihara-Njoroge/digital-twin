@@ -1,0 +1,16 @@
+.git
+.github
+frontend/node_modules
+frontend/.next
+frontend/out
+venv
+__pycache__
+*.py[cod]
+.env
+.env.*
+!.env.example
+data
+career-conversation
+*.md
+.cursor
+.codex
