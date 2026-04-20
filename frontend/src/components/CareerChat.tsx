@@ -14,9 +14,18 @@ export type ChatTurn = { role: Role; content: string };
 
 const defaultApiBase = "http://127.0.0.1:8000";
 
+/** Value baked in at `next build` (GitHub variable `NEXT_PUBLIC_API_URL` in CI). */
+function publicApiUrl(): string {
+  return (process.env.NEXT_PUBLIC_API_URL ?? "").trim().replace(/\/$/, "");
+}
+
+function isPublicApiConfigured(): boolean {
+  return publicApiUrl().length > 0;
+}
+
 function apiBase(): string {
-  const base = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? defaultApiBase;
-  return base;
+  const configured = publicApiUrl();
+  return configured.length > 0 ? configured : defaultApiBase;
 }
 
 function TypingIndicator() {
@@ -103,11 +112,18 @@ export function CareerChat() {
         setError(null);
       } catch {
         if (!cancelled) {
-          setReady(false);
           setMessages([]);
-          setError(
-            `Could not reach the API at ${apiBase()}. Start the FastAPI server (see README) and check NEXT_PUBLIC_API_URL.`,
-          );
+          if (!isPublicApiConfigured()) {
+            setReady(null);
+            setError(
+              "This build has no API URL. For CloudFront/GitHub Actions: set the repository variable NEXT_PUBLIC_API_URL to your App Runner HTTPS origin (no trailing slash), then redeploy the frontend workflow. For local dev: use frontend/.env.local.",
+            );
+          } else {
+            setReady(false);
+            setError(
+              `Could not reach the API at ${publicApiUrl()}. Confirm the App Runner service is up, CORS allows this site origin, and the URL is correct.`,
+            );
+          }
         }
       } finally {
         if (!cancelled) setConfigLoading(false);

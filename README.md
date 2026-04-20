@@ -97,9 +97,9 @@ The UI is a **static export** (`next build` writes `frontend/out/`). Workflow: [
 | Secret  | `AWS_REGION`            | e.g. `us-east-1`                             |
 | Secret  | `S3_BUCKET`             | Bucket name (no `s3://` prefix)              |
 | Secret  | `CLOUDFRONT_DISTRIBUTION_ID` | Distribution ID (`E123…`)             |
-| Variable| `NEXT_PUBLIC_API_URL`   | Public API base URL (no trailing slash), usually your **App Runner** HTTPS URL |
+| Variable| `NEXT_PUBLIC_API_URL`   | **Required for deploy.** Public API base URL (no trailing slash), e.g. your **App Runner** default URL. If this is empty, the built site calls an invalid URL and the UI shows a blank “API at …” error. |
 
-Ensure **CORS** on the API (`CORS_ORIGINS` in App Runner) allows your CloudFront (or custom) site origin.
+Ensure **CORS** on the API (`CORS_ORIGINS` in App Runner) allows your CloudFront (or custom) site origin (e.g. `https://dxxxx.cloudfront.net`).
 
 Triggers: push to `main` changing `frontend/**` or the workflow file, and **workflow_dispatch**.
 

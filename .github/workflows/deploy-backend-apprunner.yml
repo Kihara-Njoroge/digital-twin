@@ -50,6 +50,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate required secrets
+        env:
+          APP_RUNNER_SERVICE_ARN: ${{ secrets.APP_RUNNER_SERVICE_ARN }}
+          ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          for v in APP_RUNNER_SERVICE_ARN ECR_REPOSITORY AWS_ROLE_ARN AWS_REGION; do
+            if [ -z "${!v:-}" ]; then
+              echo "::error::GitHub Actions secret $v is missing or empty. Add it under Repo → Settings → Secrets and variables → Actions."
+              exit 1
+            fi
+          done
+          if [[ ! "$APP_RUNNER_SERVICE_ARN" =~ ^arn:aws:apprunner:[a-z0-9-]+:[0-9]{12}:service/[^/]+/.+ ]]; then
+            echo "::error::APP_RUNNER_SERVICE_ARN must be the full App Runner service ARN."
+            echo "::error::Example shape: arn:aws:apprunner:us-east-1:586206156824:service/my-api/abc123def456"
+            echo "::error::Copy it from: AWS Console → App Runner → your service → (top) Copy service ARN"
+            exit 1
+          fi
+
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -73,6 +94,8 @@ jobs:
           docker push "$IMAGE_LATEST"
 
       - name: Start App Runner deployment
+        env:
+          APP_RUNNER_SERVICE_ARN: ${{ secrets.APP_RUNNER_SERVICE_ARN }}
         run: |
           aws apprunner start-deployment \
-            --service-arn "${{ secrets.APP_RUNNER_SERVICE_ARN }}"
+            --service-arn "$APP_RUNNER_SERVICE_ARN"

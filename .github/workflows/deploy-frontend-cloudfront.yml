@@ -40,6 +40,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Require NEXT_PUBLIC_API_URL
+        env:
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+        run: |
+          set -euo pipefail
+          trimmed="${NEXT_PUBLIC_API_URL#"${NEXT_PUBLIC_API_URL%%[![:space:]]*}"}"
+          trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+          if [ -z "$trimmed" ]; then
+            echo "::error::Repository variable NEXT_PUBLIC_API_URL is missing or blank."
+            echo "::error::Set it under Settings → Secrets and variables → Actions → Variables (e.g. https://xxxxxx.us-east-1.awsapprunner.com). It is embedded at build time; without it the CloudFront app cannot reach your API."
+            exit 1
+          fi
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
