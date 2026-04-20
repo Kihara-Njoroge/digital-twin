@@ -1,0 +1,10 @@
+# Backend (FastAPI). Install with:
+#   pip install -r requirements.txt
+# Run from repo root:
+#   uvicorn app.main:app --reload --app-dir backend
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+openai>=2.30.0
+python-dotenv>=1.0.1
+pypdf>=5.4.0
+pydantic>=2.9.0
